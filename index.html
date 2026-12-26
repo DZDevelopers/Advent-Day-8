@@ -1,0 +1,93 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Audio Visualizer</title>
+</head>
+<body>
+    <input type="file" id="file" accept="audio/*">
+    <audio id="audio" controls></audio>
+    <canvas id="canvas" width="800" height="500"></canvas>
+
+    <script>
+        const file = document.getElementById("file"); // file uploader
+        const audio = document.getElementById("audio"); // you play audio through this
+        const canvas = document.getElementById("canvas"); // the tag we draw our visualizer to
+        const ctx = canvas.getContext("2d"); // allows us to draw to the canvas
+
+        file.onchange = () => { // makes the function run whenever you upload a file
+            if (!file.files.length) return; // only run if a file was selected
+
+            audio.src = URL.createObjectURL(file.files[0]); // turn your audio into usable data for your script
+        };
+
+        let audioCtx; // lets us interact with the browser's audio
+        let analyzer; // the audio analyzer!
+        let data; // frequency data
+
+        audio.onplay = () => { // upon playing the song
+            if (!audioCtx) { // make sure everything is only initialized once
+                audioCtx = new AudioContext(); // if the browser-audio connection doesn't exist, create it!
+
+                const source = audioCtx.createMediaElementSource(audio); // audio source
+                analyzer = audioCtx.createAnalyser();
+
+                source.connect(analyzer); // connect analyzer to the audio
+                analyzer.connect(audioCtx.destination); // send to your speakers
+
+                analyzer.fftSize = 256; // scary fast fourier transform, the math that lets this happen
+                analyzer.smoothingTimeConstant = 0.5;
+
+                data = new Uint8Array(analyzer.frequencyBinCount); // array of frequencies!
+
+                console.log(data);
+            }
+
+            audioCtx.resume();
+            draw();
+        };
+
+        function draw() {
+            analyzer.getByteFrequencyData(data);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = 100;
+            const barWidth = 4;
+
+        for (let i = 0; i < data.length; i++) {
+            const angle = (i / data.length) * Math.PI * 2;
+            const height = 5 + (data[i] / 255) * 100;
+            const x1 = centerX + Math.cos(angle) * radius;
+            const y1 = centerY + Math.sin(angle) * radius;
+            const x2 = centerX + Math.cos(angle) * (radius + height);
+            const y2 = centerY + Math.sin(angle) * (radius + height);
+            ctx.strokeStyle = `hsl(${i / data.length * 360 + 5}, 80%, 60%)`;
+            ctx.lineWidth = barWidth;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        }
+        const bass = data[0];
+
+        const rgb = `hsl(${(Date.now() / 10) % 360}, 100%, 50%)`;
+
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 35 + (bass / 255) * 15, 0, Math.PI * 2);
+        ctx.fillStyle = rgb;
+        ctx.shadowBlur = 25;
+        ctx.shadowColor = rgb;
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = rgb;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        if (!audio.paused) {
+            requestAnimationFrame(draw);
+        }
+    }
+    </script>
+</body>
+</html>
